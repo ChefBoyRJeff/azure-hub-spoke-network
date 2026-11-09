@@ -1,0 +1,74 @@
+=== Lab 9 M4: VPN as code - what-if drift check (2026-11-08 18:36:12) ===
+--- 1. predictions (recorded before running) ---
+  W1: bicep lint and build exit 0 for lab9/vpn.bicep (includes the hub-gateway module).
+  W2: nothing shows Create or Delete; the test VMs, NICs and disks in rg-vpn-branch show Ignore.
+  W3: Modify lines, if any, are properties Azure fills in itself (noise); each is classified as noise or drift.
+  W4: sharedKey appears as NoEffect, Modify or not at all (write-only); redacted in this log either way.
+  W5: tags show no change on all 8 declared resources.
+--- 2. lint and build ---
+  lint exit: 0 | build exit: 0
+--- 3. what-if against rg-vpn-branch (+ module into rg-hubspoke-lab), nothing deployed ---
+  what-if exit: 0
+  status: Succeeded
+  Ignore    rg-hubspoke-lab | Microsoft.Network/networkSecurityGroups/nsg-spoke1-workload
+  Ignore    rg-hubspoke-lab | Microsoft.Network/networkSecurityGroups/nsg-spoke2-workload
+  Modify    rg-hubspoke-lab | Microsoft.Network/publicIPAddresses/pip-vgw-hub
+      Delete properties.ddosSettings | before: {"protectionMode":"VirtualNetworkInherited"} | after: (none)
+  Ignore    rg-hubspoke-lab | Microsoft.Network/routeTables/rt-spoke1-workload
+  Ignore    rg-hubspoke-lab | Microsoft.Network/routeTables/rt-spoke2-workload
+  Modify    rg-hubspoke-lab | Microsoft.Network/virtualNetworkGateways/vgw-hub
+      Delete properties.allowRemoteVnetTraffic | before: False | after: (none)
+      Delete properties.allowVirtualWanTraffic | before: False | after: (none)
+      Delete properties.blockUpgradeOfMigratedLegacyGateways | before: False | after: (none)
+      Delete properties.enableHighBandwidthVpnGateway | before: False | after: (none)
+      Delete properties.ipConfigurations.0.type | before: Microsoft.Network/virtualNetworkGateways/ipConfigurations | after: (none)
+      Delete properties.isMigratedLegacySKU | before: False | after: (none)
+      Delete properties.isMigrateToCSES | before: False | after: (none)
+      Delete properties.packetCaptureDiagnosticState | before: None | after: (none)
+      Delete properties.virtualNetworkGatewayMigrationStatus | before: {"phase":"None","state":"None"} | after: (none)
+      Delete properties.vpnStack | before: IPv4Only | after: (none)
+  Ignore    rg-hubspoke-lab | Microsoft.Network/virtualNetworks/vnet-hub
+  Ignore    rg-hubspoke-lab | Microsoft.Network/virtualNetworks/vnet-spoke1
+  Ignore    rg-hubspoke-lab | Microsoft.Network/virtualNetworks/vnet-spoke2
+  Ignore    RG-VPN-BRANCH | Microsoft.Compute/disks/vm-branch-test_OsDisk_1_<suffix>
+  Ignore    RG-VPN-BRANCH | Microsoft.Compute/disks/vm-hub-test_disk1_<suffix>
+  Ignore    rg-vpn-branch | Microsoft.Compute/virtualMachines/vm-branch-test
+  Ignore    rg-vpn-branch | Microsoft.Compute/virtualMachines/vm-hub-test
+  Modify    rg-vpn-branch | Microsoft.Network/connections/conn-branch-to-hub
+      Delete properties.authenticationType | before: PSK | after: (none)
+      Delete properties.enablePrivateLinkFastPath | before: False | after: (none)
+      Delete properties.expressRouteGatewayBypass | before: False | after: (none)
+      Delete properties.packetCaptureDiagnosticState | before: None | after: (none)
+  Modify    rg-vpn-branch | Microsoft.Network/connections/conn-hub-to-branch
+      Delete properties.authenticationType | before: PSK | after: (none)
+      Delete properties.enablePrivateLinkFastPath | before: False | after: (none)
+      Delete properties.expressRouteGatewayBypass | before: False | after: (none)
+      Delete properties.packetCaptureDiagnosticState | before: None | after: (none)
+  Ignore    rg-vpn-branch | Microsoft.Network/networkInterfaces/nic-vm-branch-test
+  Ignore    rg-vpn-branch | Microsoft.Network/networkInterfaces/nic-vm-hub-test
+  NoChange  rg-vpn-branch | Microsoft.Network/networkSecurityGroups/nsg-branch
+  Modify    rg-vpn-branch | Microsoft.Network/publicIPAddresses/pip-vgw-branch
+      Delete properties.ddosSettings | before: {"protectionMode":"VirtualNetworkInherited"} | after: (none)
+  Modify    rg-vpn-branch | Microsoft.Network/virtualNetworkGateways/vgw-branch
+      Delete properties.allowRemoteVnetTraffic | before: False | after: (none)
+      Delete properties.allowVirtualWanTraffic | before: False | after: (none)
+      Delete properties.blockUpgradeOfMigratedLegacyGateways | before: False | after: (none)
+      Delete properties.enableHighBandwidthVpnGateway | before: False | after: (none)
+      Delete properties.ipConfigurations.0.type | before: Microsoft.Network/virtualNetworkGateways/ipConfigurations | after: (none)
+      Delete properties.isMigratedLegacySKU | before: False | after: (none)
+      Delete properties.isMigrateToCSES | before: False | after: (none)
+      Delete properties.packetCaptureDiagnosticState | before: None | after: (none)
+      Delete properties.virtualNetworkGatewayMigrationStatus | before: {"phase":"None","state":"None"} | after: (none)
+      Delete properties.vpnStack | before: IPv4Only | after: (none)
+  Modify    rg-vpn-branch | Microsoft.Network/virtualNetworks/vnet-branch
+      Create properties.subnets.0.properties.defaultOutboundAccess | before: (none) | after: False
+  summary: Ignore=13, Modify=7, NoChange=1
+  sharedKey value leak check (should be 0): 0
+--- 4. results vs predictions ---
+  live GatewaySubnet defaultOutboundAccess: ''
+  live snet-branch defaultOutboundAccess: 'false'
+  W1 held: lint and build exit 0. W2 held: no Create or Delete; 13 Ignore (test VMs, NICs, disks, and P1 resources in rg-hubspoke-lab, because the module targets that group).
+  W3 held: every Modify is a Delete of a property Azure fills in itself - read-only state (ipConfigurations.type, packetCaptureDiagnosticState, isMigratedLegacySKU, isMigrateToCSES, virtualNetworkGatewayMigrationStatus) or a stored default (vpnStack IPv4Only, authenticationType PSK, ddosSettings VirtualNetworkInherited, allowRemoteVnetTraffic/allowVirtualWanTraffic/enableHighBandwidthVpnGateway false). Noise, not drift; the read-only ones cannot be declared.
+  vnet-branch subnets.0 defaultOutboundAccess: what-if sorts subnets by name (P1 Lab 3 finding), so index 0 is GatewaySubnet; see the live values above. Not drift for snet-branch.
+  W4: sharedKey did not appear at all (write-only; nothing to compare). W5 held: no tag changes. Result: no real drift.
+  Redaction (before commit): 2 OS disk name suffixes (32 hex, after an underscore) replaced with <suffix>. The Log mask used \b, which does not match after '_'; masks now use lookarounds.

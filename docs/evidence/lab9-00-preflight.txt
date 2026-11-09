@@ -1,0 +1,53 @@
+--- Lab 9 M0: read-only preflight (2026-11-08 17:27:14) ---
+  repo HEAD: e17d60d Lab 5: Azure DNS - private zone links and auto-registration, link-removed incident, public zone
+  uncommitted changes: 1
+  az CLI: 2.90.0
+  subscription: AZ104_PracticeSubscription
+  expected: hub GatewaySubnet empty, peerings Connected with gateway transit off, gateways blocked by policy, 0 gateways, 0 exemptions
+--- 1. P1 hub and spokes ---
+  vnet-hub  10.0.0.0/16
+    subnet snet-shared    10.0.1.0/26    ipConfigs=0
+    subnet GatewaySubnet  10.0.2.0/27    ipConfigs=0
+    peering peer-hub-to-spoke1 [Connected] allowGatewayTransit=False useRemoteGateways=False
+    peering peer-hub-to-spoke2 [Connected] allowGatewayTransit=False useRemoteGateways=False
+  vnet-spoke1  10.1.0.0/16
+    subnet snet-workload  10.1.1.0/25    ipConfigs=0
+    peering peer-spoke1-to-hub [Connected] allowGatewayTransit=False useRemoteGateways=False
+  vnet-spoke2  10.2.0.0/16
+    subnet snet-workload  10.2.1.0/25    ipConfigs=0
+    peering peer-spoke2-to-hub [Connected] allowGatewayTransit=False useRemoteGateways=False
+  rt-spoke1-workload: disableBgpRoutePropagation=False; routes: 0.0.0.0/0->VirtualAppliance 10.0.1.4
+--- 2. all VNets in the subscription (branch range must not overlap) ---
+  vnet-dev             rg-cicd-dev            eastus   10.40.0.0/16
+  vnet-prod            rg-cicd-prod           eastus   10.41.0.0/16
+  vnet-hub             rg-hubspoke-lab        eastus   10.0.0.0/16
+  vnet-spoke1          rg-hubspoke-lab        eastus   10.1.0.0/16
+  vnet-spoke2          rg-hubspoke-lab        eastus   10.2.0.0/16
+  10.90.0.0/16 (planned vnet-branch) in use: False
+--- 3. gateways, exemptions, policy ---
+  virtual network gateways in subscription: 0
+  local network gateways: 0
+  running/allocated VMs: 0
+  assignment: deny-costly-resources | scope /subscriptions/<sub> | enforcement Default
+  blocks virtualNetworkGateways: True | publicIPAddresses: False | localNetworkGateways: False | connections: False
+  policy exemptions: 0
+--- 4. VM size, quota ---
+  Standard_B1s eastus restrictions: 'Zone NotAvailableForSubscription zones=2'
+  standardBSFamily vCPU used/limit: 0 / 10
+--- 5. prices (Azure Retail Prices API, eastus, consumption) ---
+  VPN Gateway | Basic | Basic Gateway | 0.036 1 Hour
+  VPN Gateway | Basic | P2S Connection | 0.01 1 Hour
+  VPN Gateway | Basic | S2S Connection | 0.015 1 Hour
+  VPN Gateway | VpnGw1 | P2S Connection | 0.01 1 Hour
+  VPN Gateway | VpnGw1 | S2S Connection | 0.015 1 Hour
+  VPN Gateway | VpnGw1 | VpnGw1 | 0.19 1 Hour
+  VPN Gateway | VpnGw1AZ | P2S Connection | 0.01 1 Hour
+  VPN Gateway | VpnGw1AZ | S2S Connection | 0.015 1 Hour
+  VPN Gateway | VpnGw1AZ | VpnGw1AZ | 0.21 1 Hour
+  Public IP | Standard IPv4 Static Public IP | 0.005 1 Hour
+--- 6. budgets ---
+  budget-az104-lab             3.03 / 10.0
+  budget-backup-dr-lab         0.16 / 5.0
+  budget-compute-hosting-lab   0.38 / 5.0
+  budget-storage-pe-lab        0.35 / 5.0
+--- result: read-only; nothing was created or changed ---

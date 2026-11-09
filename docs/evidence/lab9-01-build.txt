@@ -1,0 +1,134 @@
+--- Lab 9 M1: build (2026-11-08 17:32:00) ---
+--- 1. predictions (recorded before the build) ---
+  B1: creating vgw-hub BEFORE the exemption is refused with RequestDisallowedByPolicy (deny-costly-resources blocks virtualNetworkGateways).
+  B2: with RG-scoped Waiver exemptions (24 h), both Basic gateways are accepted; each takes 25-45 min to reach Succeeded.
+  B3: a Basic gateway accepts a Standard, static, zone-redundant public IP (current docs; Basic public IPs are retired).
+  B4: before any connection, the hub VM has no route to 10.90.0.0/16 (checked when the gateways finish).
+--- 2. branch resource group, NSG, VNet (private subnet + GatewaySubnet) ---
+  rg create exit=0
+  nsg-branch create exit=0 (default rules only)
+  vnet-branch create exit=0
+  snet-branch create exit=0
+  GatewaySubnet create exit=0
+  snet-branch defaultOutboundAccess: 'false'
+--- 3. gateway public IPs (Standard, static, zones 1 2 3) ---
+  pip-vgw-hub exit=0
+  pip-vgw-branch exit=0
+--- 4. planned failure B1: vgw-hub before the exemption ---
+  exit=1 | ERROR: (RequestDisallowedByPolicy) Resource 'vgw-hub' was disallowed by policy. Policy identifiers: '[{"policyAssignment":{"name":"Block costly lab resources","id":"/subscriptions/<id>/providers/Microsoft.Authorization/policyAssignments/deny-costly-resources"},"policyDefinition":{"name":"Not allowed resource types","id":"/providers/Microsoft.Authorization/policyDefinitions/<id>","version":"2.0.0"}}]'. | Code: RequestDisallowedByPolicy | Message: Resource 'vgw-hub' was disallowed by policy. Policy identifiers: '[{"policyAssignment":{"name":"Block costly lab resources","id":"/subscriptions/<id>/providers/Microsoft.Authorization/policyAssignments/deny-costly-resources"},"policyDefinition":{"name":"Not allowed resource types","id":"/providers/Microsoft.Authorization/policyDefinitions/<id>","version":"2.0.0"}}]'.
+--- 5. temporary exemptions (Waiver, resource-group scope, expire in 24 h) ---
+  ex-lab9-vpn-hub exit=0 expires=2026-11-09T22:32:43Z
+  ex-lab9-vpn-branch exit=0
+--- 6. start both gateways (no-wait; retried while the exemption propagates) ---
+  vgw-hub: accepted on try 1 at 17:32:52
+  vgw-branch: accepted on try 1 at 17:32:55
+--- 7. test VMs (B1s, Standard HDD, no public IP, static private IPs) ---
+  nic-vm-hub-test 10.0.1.10 exit=0
+  vm-hub-test create exit=0
+  nic-vm-branch-test 10.90.1.10 exit=0
+  vm-branch-test create exit=0
+--- 8. state at 17:34:42 ---
+  vgw-hub: provisioningState=Updating
+  vgw-branch: provisioningState=Updating
+  vm-hub-test power: VM running | public IP on NIC: ''
+  vm-branch-test power: VM running | public IP on NIC: ''
+  exemptions: ex-lab9-vpn-hub, ex-lab9-vpn-branch
+--- 9. gateways ready? (polling from 18:06:21, up to 60 min) ---
+  final at 18:06:24: vgw-hub=Succeeded vgw-branch=Succeeded (done=True)
+  vgw-hub: sku=Basic type=Vpn/RouteBased generation=Generation1 activeActive=False bgp=False | pip pip-vgw-hub sku=Standard Static zones=1,2,3 address=<id>
+  vgw-branch: sku=Basic type=Vpn/RouteBased generation=Generation1 activeActive=False bgp=False | pip pip-vgw-branch sku=Standard Static zones=1,2,3 address=<id>
+--- 10. B4 check: hub VM effective routes before any connection ---
+  Default  10.0.0.0/16              VnetLocal              
+  Default  10.1.0.0/16              VNetPeering            
+  Default  10.2.0.0/16              VNetPeering            
+  Default  <id>/0                Internet               
+  Default  10.0.0.0/8               None                   
+  Default  <id>/8              None                   
+  Default  <id>/11            None                   
+  Default  <id>/12            None                   
+  Default  <id>/12            None                   
+  Default  <id>/13            None                   
+  Default  <id>/13            None                   
+  Default  <id>/14            None                   
+  Default  <id>/14              None                   
+  Default  <id>/14            None                   
+  Default  <id>/14            None                   
+  Default  <id>/15            None                   
+  Default  <id>/15            None                   
+  Default  <id>/16           None                   
+  Default  <id>/16           None                   
+  Default  <id>/16            None                   
+  Default  <id>/16            None                   
+  Default  <id>/16            None                   
+  Default  <id>/16            None                   
+  Default  <id>/16            None                   
+  Default  <id>/17           None                   
+  Default  <id>/17          None                   
+  Default  <id>/17            None                   
+  Default  <id>/17          None                   
+  Default  <id>/17            None                   
+  Default  <id>/17          None                   
+  Default  <id>/18           None                   
+  Default  <id>/18          None                   
+  Default  <id>/18            None                   
+  Default  <id>/19           None                   
+  Default  <id>/19           None                   
+  Default  <id>/19           None                   
+  Default  <id>/19            None                   
+  Default  <id>/19          None                   
+  Default  <id>/19           None                   
+  Default  <id>/20          None                   
+  Default  <id>/20           None                   
+  Default  <id>/20           None                   
+  Default  <id>/20          None                   
+  Default  <id>/20           None                   
+  Default  <id>/21          None                   
+  Default  <id>/21           None                   
+  Default  <id>/21            None                   
+  Default  <id>/21            None                   
+  Default  <id>/21           None                   
+  Default  <id>/21           None                   
+  Default  <id>/22           None                   
+  Default  <id>/22          None                   
+  Default  <id>/22           None                   
+  Default  <id>/22           None                   
+  Default  <id>/22          None                   
+  Default  <id>/22            None                   
+  Default  <id>/22            None                   
+  Default  <id>/22           None                   
+  Default  <id>/22           None                   
+  Default  <id>/23           None                   
+  Default  <id>/23           None                   
+  Default  <id>/23          None                   
+  Default  <id>/23          None                   
+  Default  <id>/23           None                   
+  Default  <id>/23            None                   
+  Default  <id>/23           None                   
+  Default  <id>/23            None                   
+  Default  <id>/24          None                   
+  Default  <id>/24           None                   
+  Default  <id>/24           None                   
+  Default  <id>/24           None                   
+  Default  <id>/24            None                   
+  Default  <id>/24            None                   
+  Default  <id>/24           None                   
+  Default  <id>/24          None                   
+  Default  <id>/25          None                   
+  Default  <id>/25         None                   
+  Default  <id>/25          None                   
+  Default  <id>/25          None                   
+  Default  <id>/25          None                   
+  Default  <id>/25         None                   
+  Default  <id>/26            None                   
+  Default  <id>/26        None                   
+  Default  <id>/26        None                   
+  Default  <id>/26           None                   
+  Default  <id>/26           None                   
+  Default  <id>/27           None                   
+  Default  <id>/27        None                   
+  Default  <id>/27          None                   
+  Default  <id>/27        None                   
+  Default  <id>/27           None                   
+  Default  <id>/28         None                   
+  Default  <id>/29          None                   
+  routes to 10.90.0.0/16: 0 (B4 predicts 0)

@@ -1,0 +1,66 @@
+--- Lab 9 M2: VNet-to-VNet connection (2026-11-08 18:11:27) ---
+--- 0. M1 results (recorded now) ---
+  B1 held: RequestDisallowedByPolicy before the exemption. B2 held: both gateways accepted on try 1 and Succeeded in under 34 min (polled at 18:06).
+  B3 held: Basic, RouteBased, Generation1, no BGP, no active-active; Standard static zone-redundant public IPs. B4 held: no route to 10.90.0.0/16.
+  Note: section 10 of lab9-01 lists many masked None routes; they are platform routes for public and reserved ranges, shown masked by the IP filter.
+--- 1. predictions (recorded before the tests) ---
+  C1: both connections reach Connected within 10 min (VNet-to-VNet, IKEv2, Basic SKU).
+  C2: hub VM gains 10.90.0.0/16 -> VirtualNetworkGateway; branch VM gains 10.0.0.0/16 -> VirtualNetworkGateway but NOT 10.1/10.2 (spokes): a VNet-to-VNet connection carries only the VNet own address space, and Basic cannot do gateway transit.
+  C3: the VirtualNetwork service tag on the branch NIC now includes 10.0.0.0/16, so the default AllowVnetInBound admits the hub.
+  C4: hub -> branch ping replies and HTTP 200 on port 8080; branch -> hub ping replies.
+  C5: after the tests both connections show ingress and egress bytes > 0.
+--- 2. connection status (polling from 18:11:27, up to 10 min) ---
+  status at 18:18:14: hub-to-branch=Connected branch-to-hub=Connected
+  conn-hub-to-branch : type=Vnet2Vnet protocol=IKEv2 bgp=False privateIp=False dpd=45s mode=Default provisioning=Succeeded
+  conn-branch-to-hub : type=Vnet2Vnet protocol=IKEv2 bgp=False privateIp=False dpd=45s mode=Default provisioning=Succeeded
+--- 3. C2: effective routes ---
+  vm-hub-test (10.0.1.10):
+    Default                10.0.0.0/16                VnetLocal              
+    Default                10.1.0.0/16                VNetPeering            
+    Default                10.2.0.0/16                VNetPeering            
+    VirtualNetworkGateway  10.90.0.0/16               VirtualNetworkGateway  10.0.2.5
+    Default                <id>/0                  Internet               
+    (+ 89 platform routes with next hop None, not shown)
+  vm-branch-test (10.90.1.10):
+    Default                10.90.0.0/16               VnetLocal              
+    VirtualNetworkGateway  10.0.0.0/16                VirtualNetworkGateway  10.90.255.4
+    Default                <id>/0                  Internet               
+    (+ 89 platform routes with next hop None, not shown)
+--- 4. C3: VirtualNetwork tag as seen by the branch NIC (AllowVnetInBound) ---
+  expanded source prefixes:  (+ 1 non-10.x)
+--- 5. C4: traffic ---
+  vm-branch-test: start a web server on 8080, local check, ping the hub VM
+    Enable succeeded: 
+    [stdout]
+    local: hello from vm-branch-test
+    --- ping hub 10.0.1.10
+    3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+    rtt min/avg/max/mdev = 4.483/5.334/6.845/1.070 ms
+    [stderr]
+  vm-hub-test: ping and HTTP to the branch VM
+    Enable succeeded: 
+    [stdout]
+    --- route
+    10.90.1.10 via 10.0.1.1 dev eth0 src 10.0.1.10 uid 0 
+        cache 
+    --- ping branch 10.90.1.10
+    4 packets transmitted, 4 received, 0% packet loss, time 3004ms
+    rtt min/avg/max/mdev = 4.313/4.683/5.610/0.536 ms
+    --- http
+    http 200 in 0.009479s
+    hello from vm-branch-test
+    [stderr]
+--- 6. C5: bytes through the tunnel ---
+  conn-hub-to-branch : ingress=0 egress=0 bytes
+  conn-branch-to-hub : ingress=0 egress=0 bytes
+--- 7. results and corrections (18:22:00) ---
+  C1 held: Connected after about 6 min (branch-to-hub 18:17, hub-to-branch 18:18).
+  C2 held: hub 10.90.0.0/16 -> VirtualNetworkGateway 10.0.2.5; branch 10.0.0.0/16 -> VirtualNetworkGateway 10.90.255.4; no 10.1/10.2 on the branch.
+  C4 held: hub->branch ping 4/4 (~4.7 ms) and HTTP 200; branch->hub ping 3/3. In the guest the route is via 10.0.1.1 (subnet gateway); the VPN is applied by the Azure SDN, not the OS.
+  CORRECTION section 4 (C3): invalid - the rule filter matched nothing and @($null) counted as 1. Re-checked below.
+  defaultSecurityRules/AllowVnetInBound: source=VirtualNetwork expanded(10.x)=
+  C5 re-check (counters a few minutes later, and gateway tunnel metrics for the last hour):
+    conn-hub-to-branch : ingress=0 egress=0
+    conn-branch-to-hub : ingress=1280 egress=1546
+    vgw-hub metric TunnelIngressBytes (last 1 h, total): 1546
+    vgw-hub metric TunnelEgressBytes (last 1 h, total): 1280

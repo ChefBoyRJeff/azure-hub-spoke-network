@@ -1,15 +1,16 @@
 # Azure Hub-and-Spoke Network (Bicep)
 
-A hub-and-spoke virtual network topology on Microsoft Azure, deployed as Infrastructure as Code with Bicep. The repository has four labs:
+A hub-and-spoke virtual network topology on Microsoft Azure, deployed as Infrastructure as Code with Bicep. The repository has five labs:
 
 - **Lab 1: Bicep-first network.** A reusable spoke module deploys multiple isolated spokes from a single array, with least-privilege NSGs and forced routing through the hub.
 - **Lab 2: Portal-built connectivity validation.** A small hub-and-spoke environment was built by hand in the Azure portal, then exported, decompiled, and cleaned up into Bicep. Its configuration findings were fixed through code, and connectivity was verified with real traffic tests. See [Lab 2](#lab-2-portal-built-connectivity-validation).
 - **Lab 3: Internal load balancer and Azure Bastion.** Two web VMs in spoke1 behind an internal Standard Load Balancer, a measured failover test, and Bastion access to VMs in the hub and in a peered spoke. Two NSG fixes found during the lab went back into the Lab 1 code. See [Lab 3](#lab-3-internal-load-balancer-and-azure-bastion).
 - **Lab 5: Azure DNS.** A private zone with auto-registration and resolution-only links, manual records, a controlled "link removed" incident, and a public zone queried directly against Azure's name servers. See [Lab 5](#lab-5-azure-dns).
+- **Lab 9: VNet-to-VNet VPN.** Basic VPN gateways in the hub's reserved `GatewaySubnet` and in a simulated branch VNet, an IPsec connection created in the portal, a shared-key mismatch incident, and a gateway-transit test that Azure accepted although the docs say Basic doesn't support it. See [Lab 9](#lab-9-vnet-to-vnet-vpn).
 
 Built as a hands-on project while studying for the **AZ-104: Microsoft Azure Administrator** certification. Everything here is lab work in a personal subscription, not a production environment.
 
-> **Status (2026-11-05):** Lab 1's network is still deployed in `rg-hubspoke-lab` at $0, now including the two NSG rules from Lab 3 and a storage service endpoint on the spokes (from Project 2 Lab 4; see [Routing Design](#routing-design)). **Labs 3 and 5 were torn down** the same day they ran ([evidence](docs/evidence/lab3-06-teardown.txt)). **Lab 2 was torn down** on 2026-11-01 ([evidence](docs/evidence/teardown-lab2-2026-11-01.txt)); all of its evidence is kept in this repo, and it can be rebuilt from `lab2/main.bicep` (see [Rebuilding Lab 2](#rebuilding-lab-2)). Before teardown, the Lab 2 VMs were also used as the monitored workload in Project 2 (Azure Monitoring and Incident Response) and as the protected workload in Project 5 (Azure Backup and Recovery Lab). Interview prep: [`docs/interview-guide.md`](docs/interview-guide.md).
+> **Status (2026-11-08):** Lab 1's network is still deployed in `rg-hubspoke-lab` at $0, now including the two NSG rules from Lab 3 and a storage service endpoint on the spokes (from Project 2 Lab 4; see [Routing Design](#routing-design)). **Labs 3, 5 and 9 were torn down** the same day they ran ([Lab 3](docs/evidence/lab3-06-teardown.txt), [Lab 9](docs/evidence/lab9-05-teardown.txt)). **Lab 2 was torn down** on 2026-11-01 ([evidence](docs/evidence/teardown-lab2-2026-11-01.txt)); all of its evidence is kept in this repo, and it can be rebuilt from `lab2/main.bicep` (see [Rebuilding Lab 2](#rebuilding-lab-2)). Before teardown, the Lab 2 VMs were also used as the monitored workload in Project 2 (Azure Monitoring and Incident Response) and as the protected workload in Project 5 (Azure Backup and Recovery Lab). Interview prep: [`docs/interview-guide.md`](docs/interview-guide.md).
 
 ## Problem It Solves
 
@@ -67,12 +68,15 @@ Usable IPs account for the 5 addresses Azure reserves in every subnet. No addres
 │   └── lb.bicep                  # Lab 3: the portal-built internal load balancer + backend NICs, as code (what-if only)
 ├── lab5/
 │   └── dns.bicep                 # Lab 5: private + public DNS zones, VNet links, records (what-if NoChange)
+├── lab9/
+│   ├── vpn.bicep                 # Lab 9: branch VNet, Basic gateway, both VNet-to-VNet connections (what-if, no drift)
+│   └── hub-gateway.bicep         # Lab 9: module for the hub gateway + public IP in rg-hubspoke-lab
 ├── lab2/
 │   ├── main.bicep                # Lab 2: portal-built environment codified as Bicep (findings fixed)
 │   ├── Test-Lab2Connectivity.ps1 # Lab 2: connectivity test matrix (PASS/FAIL); deallocates in finally
 │   └── export/                   # Raw portal export + decompiled output (gitignored; reference only)
 └── docs/
-    ├── evidence/                 # Sanitized command output for every milestone (m1-*, m2-*, lab2-*, lab3-*, lab5-*, teardown)
+    ├── evidence/                 # Sanitized command output for every milestone (m1-*, m2-*, lab2-*, lab3-*, lab5-*, lab9-*, teardown)
     └── interview-guide.md        # Walkthrough, deep-dive outline, likely questions, practice challenges
 ```
 
@@ -138,7 +142,7 @@ Evidence and the full investigation are in the [monitoring repo's Lab 4 section]
 Guardrails were put in place **before** deploying anything:
 
 - **Budget:** $10/month with alerts at 50% and 80% actual spend and 100% forecasted spend
-- **Azure Policy:** The built-in *Not allowed resource types* policy, assigned at subscription scope with a Deny effect, blocks expensive resources such as VPN gateways, Azure Firewall, Bastion, NAT gateways, Application Gateway, ExpressRoute, and DDoS Protection plans. It was tested by attempting to create a NAT gateway, which was correctly rejected with `RequestDisallowedByPolicy`.
+- **Azure Policy:** The built-in *Not allowed resource types* policy, assigned at subscription scope with a Deny effect, blocks expensive resources such as VPN gateways, Azure Firewall, Bastion, NAT gateways, Application Gateway, ExpressRoute, and DDoS Protection plans. It was tested by attempting to create a NAT gateway, which was correctly rejected with `RequestDisallowedByPolicy`. Labs 3 and 9 needed a blocked type (Bastion, VPN gateways), so each used a **temporary Waiver exemption** scoped to one resource group, set to expire after 24 hours, and deleted at teardown.
 
 **Lab 1 running cost: $0.** VNets, subnets, NSGs, route tables, and peering with no traffic are free.
 
@@ -673,6 +677,145 @@ Cost estimate, **not a billed figure**:
 
 ---
 
+## Lab 9: VNet-to-VNet VPN
+
+**Date:** 2026-11-08 · **Status:** completed, verified, torn down the same evening (the gateways existed for about 1 h 25 min) · **Resource groups:** `rg-vpn-branch` (branch site, test VMs, connections) and `vgw-hub` in `rg-hubspoke-lab`
+
+### Why This Lab Exists
+
+Hybrid connectivity was the networking area the earlier labs skipped. Lab 1 reserved a `GatewaySubnet` in the hub, but nothing used it. A VPN gateway is how a hub connects to another site, such as an office or another region. A VNet-to-VNet connection uses the same IPsec/IKE tunnel as a site-to-site VPN, so it practices the same parts without on-premises hardware: gateways, a shared key, connection status, and routes learned from the gateway.
+
+Gateways bill by the hour, and the subscription's policy blocks them. So the lab was designed to be built, tested and torn down in one sitting.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph HUB["vnet-hub · 10.0.0.0/16 (rg-hubspoke-lab)"]
+    HV["vm-hub-test 10.0.1.10<br/>snet-shared"]
+    HG["vgw-hub · Basic<br/>GatewaySubnet 10.0.2.0/27"]
+  end
+  subgraph BR["vnet-branch · 10.90.0.0/16 (rg-vpn-branch)"]
+    BV["vm-branch-test 10.90.1.10<br/>snet-branch (private)"]
+    BG["vgw-branch · Basic<br/>GatewaySubnet 10.90.255.0/27"]
+  end
+  S["vnet-spoke1 / vnet-spoke2<br/>(peered to the hub)"]
+  HG <-->|"IPsec IKEv2 · conn-hub-to-branch + conn-branch-to-hub · one shared key"| BG
+  HV --- HG
+  BV --- BG
+  S -.->|"no route to the branch: no gateway transit"| HUB
+```
+
+| Design choice | Alternative | Reason |
+|---|---|---|
+| **Basic** gateway SKU, $0.036/h (Azure Retail Prices API, East US) | VpnGw1 $0.19/h, VpnGw1AZ $0.21/h | Cheapest SKU that supports a route-based VNet-to-VNet connection. Trade-offs: no BGP, no active-active, no gateway transit, and it can only be created with the CLI or PowerShell |
+| **Standard, static, zone-redundant** public IPs | Basic public IPs | Basic public IPs are retired. Current docs require Standard static for a new Basic gateway |
+| **VNet-to-VNet** connection type | Site-to-site with local network gateways | Azure fills in each side's address space. The trade-off: only each VNet's own address space is exchanged |
+| Branch in its own resource group; both test VMs there too (the hub VM's NIC just sits in the hub subnet) | Everything in `rg-hubspoke-lab` | Teardown is one resource group plus the hub gateway and its public IP |
+| **24-hour Waiver exemption** per resource group | Turning the policy off | The guardrail stays on everywhere else, and the exemption expires on its own if teardown is forgotten |
+| Gateways built with the CLI; the connection created in the **portal** (bidirectional) | All CLI | Basic gateways aren't offered in the portal. The connection gave portal practice; the key I typed there was replaced in the incident |
+
+### Results
+
+| Test | Prediction | Result |
+|---|---|---|
+| Create `vgw-hub` before the exemption | Refused | ✅ `RequestDisallowedByPolicy` |
+| Both gateways after the exemption | Accepted; 25–45 min | ✅ Both `Succeeded` in under 34 min |
+| Connection status | Connected within 10 min | ✅ About 6 min |
+| Effective routes | Hub gets `10.90.0.0/16 → VirtualNetworkGateway`; branch gets only `10.0.0.0/16` | ✅ Next hops `10.0.2.5` / `10.90.255.4` (gateway instances); spoke ranges not sent to the branch |
+| Traffic | Ping and HTTP both ways | ✅ Ping about 4.7 ms, HTTP 200 |
+| Inside the guest | (not predicted) | `ip route get 10.90.1.10` → `via 10.0.1.1`, the subnet gateway. The VPN routing happens in Azure's network, not in the OS |
+| Connection byte counters | Both > 0 | ❌ Partly: they lag, and only `conn-branch-to-hub` counted the traffic (1,280 / 1,546 bytes), matching the gateway's `TunnelIngressBytes` / `TunnelEgressBytes` metrics |
+| Gateway transit on a Basic gateway | Refused | ❌ **Accepted** (see below) |
+| Code vs. live | No real drift | ✅ No creates or deletes; every Modify line is read-only state or a stored default |
+| Teardown | Nothing left; P1 what-if back to baseline | ✅ 0 gateways, connections, public IPs and exemptions; P1 what-if `Modify=7, NoChange=4`, the same as after Lab 3 |
+
+### Incident: Shared-Key Mismatch
+
+**Change.** At 18:24:09, the key on `conn-branch-to-hub` was replaced with a new random value. `conn-hub-to-branch` kept the old one.
+
+**Symptom timeline:**
+
+| Time after the change | Observation |
+|---|---|
+| 0 s | Keys differ (compared by SHA-256 hash; neither key was ever displayed). **Both connections still show Connected** |
+| 172 s | `conn-branch-to-hub`: NotConnected |
+| 219 s | `conn-hub-to-branch`: NotConnected |
+| Test | Hub → branch: ping 0/3; HTTP `000` after a 5-second timeout |
+
+**Diagnosis:**
+
+| Check | Result | What it rules out |
+|---|---|---|
+| Hub NIC effective routes | `10.90.0.0/16 → VirtualNetworkGateway` **still present** | Routing. The route comes from the connection's configuration, not from whether the tunnel is up |
+| Connection and gateway `provisioningState` | All **Succeeded** | The configuration is valid. Azure Resource Manager doesn't report the tunnel's health here |
+| Shared keys compared by hash | **Don't match** | This is the cause |
+
+**Fix.** One new random key on both connections. Connected again after **171 s**; ping 3/3 and HTTP 200.
+
+**Lessons:**
+- **Connection status lags.** It still read Connected for about 3 minutes after the keys stopped matching. My hypothesis is that the existing tunnel stays up until it renegotiates; I didn't confirm that.
+- **"Succeeded" is about configuration, not traffic.** Neither the connection resources nor the gateways showed anything wrong.
+- **Secrets can be compared without being shown.** Comparing hashes in memory found the mismatch, and no key reached the screen or the evidence. In a real site-to-site VPN, the other side is a device someone else manages, and a key mismatch looks exactly like this.
+
+### Finding: Azure Accepted Gateway Transit on a Basic Gateway
+
+Microsoft's docs say gateway transit "can be used with all VPN Gateway SKUs except the Basic SKU", so I predicted a refusal. Instead, Azure accepted `allowGatewayTransit=true` on `peer-hub-to-spoke1` and `useRemoteGateways=true` on `peer-spoke1-to-hub` (exit 0). Both were reverted within seconds. The final state was false/false on every peering, and the P1 what-if matched its baseline.
+
+Whether spoke traffic would actually have crossed the tunnel **wasn't tested**: there was no spoke VM. The lesson: **an API accepting a setting doesn't make it supported.** Check the documentation, and prove it with traffic. In production, the hub would use VpnGw1 or larger for transit.
+
+### From Portal to Code
+
+`lab9/vpn.bicep` declares the branch VNet, NSG, public IP, `vgw-branch` and both connections. The `lab9/hub-gateway.bicep` module deploys `pip-vgw-hub` and `vgw-hub` into `rg-hubspoke-lab`.
+- **The shared key** is a `@secure()` parameter supplied at deployment time. It's write-only, so what-if never shows it. The evidence log also filters any `sharedKey` line.
+- **A loop can't use a module output** (`BCP178`). The hub gateway ID is built with `resourceId()`, with `dependsOn` on the module.
+- **What-if result** ([lab9-04](docs/evidence/lab9-04-bicep-whatif.txt)): no creates or deletes. 7 resources show Modify, and every Modify line is noise of two kinds:
+  - read-only state: `ipConfigurations.type`, `packetCaptureDiagnosticState`, `isMigratedLegacySKU`, `virtualNetworkGatewayMigrationStatus`;
+  - stored defaults: `vpnStack: IPv4Only`, `authenticationType: PSK`, `ddosSettings`.
+
+  The read-only properties can't be declared, so the diff can't be made fully clean.
+- **The `subnets.0 defaultOutboundAccess` line is not drift.** Live, `snet-branch` is `false` and `GatewaySubnet` has no value. The line pairs the template's subnets with the live ones in a different order (the Lab 3 finding).
+
+### Evidence Index (Lab 9)
+
+| File | Contents |
+|---|---|
+| `lab9-00-preflight.txt` | P1 state, address spaces, policy and exemptions, B1s quota, retail prices, budgets |
+| `lab9-01-build.txt` | Branch network, public IPs, the policy refusal, exemptions, gateways, VMs, routes before the connection |
+| `lab9-02-connection.txt` | Connection status, routes, traffic, byte counters, corrections (NSG tag check, counters vs. metrics) |
+| `lab9-03-incidents.txt` | Gateway-transit test and revert; the shared-key incident from symptom to fix |
+| `lab9-04-bicep-whatif.txt` | Lint, build, what-if of `lab9/vpn.bicep`, noise classification |
+| `lab9-05-teardown.txt` | Teardown order and timings, verification, P1 what-if, budgets |
+
+### Teardown and Cost
+
+Order:
+1. The connections.
+2. Both gateways, deleted in parallel: about 15 minutes.
+3. `pip-vgw-hub`.
+4. The branch exemption, then `rg-vpn-branch` (VMs, NICs, disks, VNet, NSG, branch public IP).
+5. The hub exemption.
+
+Afterwards: 0 gateways, connections, public IPs, exemptions and VMs. Both hub subnets have no IPs in use, and every peering is back to `allowGatewayTransit=False`, `useRemoteGateways=False`.
+
+Cost estimate, **not a billed figure**:
+- two Basic gateways for about 1.4 h: about $0.10;
+- two public IPs: about $0.02;
+- the connection meter ($0.015/h each, if billed for VNet-to-VNet): about $0.02;
+- two B1s VMs: about $0.03.
+
+**Total about $0.20**, against about $0.60 for the same session with VpnGw1 gateways.
+
+### Known Limitations (Lab 9)
+
+- **Basic SKU:** no BGP, no active-active, no gateway transit, and a single instance. It isn't meant for production.
+- **The spokes can't reach the branch,** and gateway transit was accepted but never tested with traffic.
+- **Same region, Azure on both ends.** No site-to-site to a real device, no local network gateway, and no custom IPsec/IKE policy.
+- **The byte counters:** only one connection resource counted traffic. I didn't find out why.
+- **The test VMs aren't in code.** In production the shared key would live in Key Vault and be passed in at deployment.
+
+---
+
 ## AZ-104 Exam Objectives Covered
 
 | Domain | Objective |
@@ -685,6 +828,8 @@ Cost estimate, **not a billed figure**:
 | Implement and manage virtual networking | Configure an internal Azure Load Balancer: frontend, backend pool, health probe, rule (Lab 3) |
 | Implement and manage virtual networking | Configure Azure Bastion; configure private subnets (default outbound access) (Lab 3) |
 | Implement and manage virtual networking | Configure Azure DNS: public and private zones, record sets, VNet links, auto-registration (Lab 5) |
+| Implement and manage virtual networking | Create and configure a VPN gateway and VNet-to-VNet connections; troubleshoot a VPN connection (Lab 9) |
+| Manage Azure identities and governance | Policy exemptions for a blocked resource type (Labs 3, 9) |
 | Monitor and maintain Azure resources | Use metrics (`DipAvailability`) to monitor load balancer backend health (Lab 3) |
 | Deploy and manage Azure compute resources | Interpret, modify, and deploy Bicep files; export a deployment as a template |
 | Deploy and manage Azure compute resources | Manage VM sizes and power states (deallocated vs. stopped) |
@@ -709,6 +854,9 @@ Cost estimate, **not a billed figure**:
 - **I learned to check my own test before blaming the network.** A TCP connect in 2 ms followed by a TLS error meant the client and server disagreed on protocol, not that the network was down.
 - **I learned to read who answered a DNS failure.** An NXDOMAIN's authority section said whether the private zone or the public root answered. That separated "the record is missing" from "the zone isn't linked to this VNet" without opening the portal.
 - **I learned that caches make DNS incidents look inconsistent.** One name failed at once while another kept working for five minutes, purely because of their TTLs.
+- **I learned that "Succeeded" on a VPN only means the configuration was accepted.** During a shared-key mismatch, both connections and both gateways said Succeeded, and the status still said Connected for three minutes. Only comparing the keys found the cause, and I compared hashes so the keys never appeared on screen.
+- **I learned that an API accepting a setting doesn't make it supported.** Azure let me turn on gateway transit with a Basic gateway, which Microsoft's docs say isn't supported. I reverted it and wrote it down instead of trusting the exit code.
+- **I learned where VPN routing actually happens.** Inside the VM, the route to the branch pointed at the subnet gateway. Azure's effective routes showed the real next hop: the VPN gateway's instance in `GatewaySubnet`.
 - **I found a security layer I didn't create.** The raw effective-rules JSON showed an Azure Virtual Network Manager security admin rule next to my NSG. Admin rules are evaluated before NSGs, so when an NSG looks right but traffic is still blocked, that's another place to check.
 
 ## Future Improvements
@@ -722,4 +870,6 @@ Cost estimate, **not a billed figure**:
 - Move the address plan into a `.bicepparam` file for per-environment deployments
 - Deploy the `vms.bicep` VM layer to demonstrate spoke-to-spoke routing through the hub NVA and IP forwarding, then **deliberately break a route** (for example, IP forwarding off on the NVA, or a wrong next hop), diagnose it with effective routes and Network Watcher, and fix it through code. This is the one roadmap scenario not yet done: Lab 2 broke NSGs and peering, not routes
 - Test a fresh rebuild of Lab 2 from `lab2/main.bicep` and record it as evidence
+- Rebuild Lab 9 with a VpnGw1 hub gateway and gateway transit, add a spoke VM, and prove spoke-to-branch traffic through the hub gateway (with BGP, so the branch learns the spoke ranges)
+- A site-to-site connection with a local network gateway and a custom IPsec/IKE policy, as the closer match to a real office link
 - Separate the Lab 2 and `vms.bicep` resource groups so each lab can be torn down independently (also a chance to practice moving resources between resource groups)

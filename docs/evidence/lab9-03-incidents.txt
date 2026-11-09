@@ -1,0 +1,45 @@
+--- Lab 9 M3: planned failures (2026-11-08 18:22:11) ---
+--- 1. predictions (recorded before the tests) ---
+  G1: Azure refuses gateway transit for spoke1 while vgw-hub is Basic (docs: transit works with every VPN SKU except Basic).
+  K1: after the shared key on conn-branch-to-hub is changed, both connections leave Connected within 5 min.
+  K2: hub->branch ping and HTTP fail while the keys differ; the 10.90.0.0/16 route stays on the hub NIC (routes come from the connection config, not tunnel state) - hypothesis.
+  K3: both connection resources stay provisioningState Succeeded (the configuration is valid); only the key comparison shows the cause.
+  K4: one new key on both connections restores Connected within 10 min, and traffic works again.
+--- 2. G1: gateway transit with a Basic gateway ---
+  hub side allowGatewayTransit=true: exit=0 
+  spoke side useRemoteGateways=true: exit=0 
+  reverted peer-spoke1-to-hub useRemoteGateways=false exit=0
+  reverted peer-hub-to-spoke1 allowGatewayTransit=false exit=0
+  now peer-hub-to-spoke1: [Connected] allowGatewayTransit=False useRemoteGateways=False
+  now peer-spoke1-to-hub: [Connected] allowGatewayTransit=False useRemoteGateways=False
+--- 3. baseline before the incident ---
+  hub-to-branch=Connected branch-to-hub=Connected | keys match: True
+--- 4. incident: change the key on conn-branch-to-hub only ---
+  key update exit=0 at 18:24:09 | keys match: False
+  after 216 s: hub-to-branch=NotConnected branch-to-hub=NotConnected
+--- 5. symptoms and diagnosis ---
+  hub -> branch traffic:
+    3 packets transmitted, 0 received, 100% packet loss, time 2084ms
+    http 000 in 5.002596s
+    curl failed (timeout or no route)
+  hub NIC route 10.90.0.0/16 still present: True
+  conn-hub-to-branch : provisioning=Succeeded status=NotConnected
+  conn-branch-to-hub : provisioning=Succeeded status=NotConnected
+  gateways: vgw-hub=Succeeded vgw-branch=Succeeded
+  shared keys match (compared by SHA-256, never displayed): False
+--- 6. fix: one new key on both connections ---
+  updates exit=0/0 at 18:29:59 | keys match: True
+  reconnect after 171 s: hub-to-branch=Connected branch-to-hub=Connected
+--- 7. verification ---
+  hub -> branch traffic:
+    3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+    rtt min/avg/max/mdev = 4.844/5.326/6.213/0.627 ms
+    http 200 in 0.009843s
+--- 8. results (recorded after the run) ---
+  G1 WRONG: Azure ACCEPTED allowGatewayTransit=true (hub) and useRemoteGateways=true (spoke1) with a Basic gateway (exit 0). Reverted at once; both peerings back to false/false. Whether transit worked was not tested (no spoke VM). Docs: transit is unsupported on Basic. An accepted setting is not a supported one.
+  K1 held: status stayed Connected about 3 min after the mismatch; branch-to-hub NotConnected at 172 s (18:27:01), hub-to-branch at 219 s (18:27:48).
+  K2 held: ping 0/3 and HTTP 000 (5 s timeout); the 10.90.0.0/16 route stayed on the hub NIC - routes follow the connection configuration, not the tunnel state.
+  K3 held: connections and gateways all provisioningState Succeeded; only the SHA-256 key comparison (False) showed the cause.
+  K4 held: one new key on both sides, Connected again after 171 s; ping 3/3 and HTTP 200.
+  M2 follow-up C5 PARTLY WRONG: counters lag, and only conn-branch-to-hub counted the traffic (in 1280 / out 1546); conn-hub-to-branch stayed 0. vgw-hub TunnelIngressBytes 1546 / TunnelEgressBytes 1280 match it.
+  M2 follow-up C3 inferred: the API returns no expansion for the VirtualNetwork tag; nsg-branch has only default rules, so the HTTP 200 shows AllowVnetInBound admitted the hub.

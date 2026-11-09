@@ -1,0 +1,38 @@
+=== Lab 9 M5: teardown (2026-11-08 18:38:16) ===
+--- 1. predictions ---
+  T1: connections delete in about a minute; both gateways delete in parallel in 5-20 min.
+  T2: pip-vgw-hub deletes only after vgw-hub is gone; deleting rg-vpn-branch removes the VMs, NICs (including the one in the hub subnet), disks, VNet, NSG and pip-vgw-branch.
+  T3: afterwards: 0 gateways, 0 exemptions, 0 running VMs, hub snet-shared and GatewaySubnet 0 IPs in use, peerings unchanged (false/false).
+  T4: P1 main.bicep what-if matches the post-Lab 3 baseline: 7 Modify, 4 NoChange, no Create or Delete.
+--- 2. connections ---
+  delete conn-hub-to-branch exit=0 at 18:39:09
+  delete conn-branch-to-hub exit=0 at 18:40:02
+--- 3. gateways (parallel, polled until gone; up to 30 min) ---
+  vgw-hub delete started exit=0
+  vgw-branch delete started exit=0
+  after 930 s: vgw-hub gone=True vgw-branch gone=True
+--- 4. hub public IP, branch exemption, branch resource group, hub exemption ---
+  pip-vgw-hub delete exit=0
+  ex-lab9-vpn-branch delete exit=0
+  rg-vpn-branch delete exit=0 at 18:58:43
+  ex-lab9-vpn-hub delete exit=0
+  local Run Command scripts left in TEMP: 0
+--- 5. VERIFY ---
+  rg-vpn-branch exists: false
+  virtual network gateways in subscription: 0
+  connections in subscription: 0
+  public IPs in subscription: 0
+  policy exemptions: 0
+  VMs in subscription: 0
+  vnet-hub snet-shared: IPs in use 0
+  vnet-hub GatewaySubnet: IPs in use 0
+  peer-hub-to-spoke1: [Connected] allowGatewayTransit=False useRemoteGateways=False
+  peer-hub-to-spoke2: [Connected] allowGatewayTransit=False useRemoteGateways=False
+  peer-spoke1-to-hub: [Connected] allowGatewayTransit=False useRemoteGateways=False
+  peer-spoke2-to-hub: [Connected] allowGatewayTransit=False useRemoteGateways=False
+  rg-hubspoke-lab resources: 7 (expect 7)
+  P1 main.bicep what-if: Modify=7, NoChange=4
+  budget budget-az104-lab             3.05 / 10.0
+  budget budget-backup-dr-lab         0.16 / 5.0
+  budget budget-compute-hosting-lab   0.38 / 5.0
+  budget budget-storage-pe-lab        0.35 / 5.0

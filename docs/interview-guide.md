@@ -204,9 +204,72 @@ I built in the portal, then wrote Bicep for both zones, the links and the manual
 - About 40 minutes of VM time and one incident. No hybrid DNS, and the public zone wasn't delegated.
 - The CNAME behaviour on the authoritative server is a hypothesis.
 
+## 8. Lab 9: VNet-to-VNet VPN
+
+### Two-minute walkthrough
+
+"The hub had a `GatewaySubnet` reserved since Lab 1, so I used it for a VPN. I put a Basic VPN gateway in the hub and another in a separate VNet standing in for a branch site, then connected them with a VNet-to-VNet IPsec connection. I chose Basic on cost: about 4 cents an hour against 19 for VpnGw1. That meant no BGP and no gateway transit.
+
+- **Guardrail first.** My policy blocks VPN gateways, so creating one failed with `RequestDisallowedByPolicy`. I added a 24-hour exemption scoped to one resource group, and the gateways deployed in under 34 minutes.
+- **Proof.** After the connection showed Connected, the hub VM's effective routes had the branch range with the gateway as next hop, and ping and HTTP worked both ways. Inside the VM the route just pointed at the subnet gateway, because Azure does the VPN routing.
+- **Incident.** I changed the shared key on one side. The status still said Connected for about three minutes, then both sides dropped. The route was still there and everything said Succeeded. Only comparing the keys, by hash so I never displayed them, showed the cause. A new key on both sides reconnected in under three minutes.
+- **Surprise.** I expected Azure to refuse gateway transit on a Basic gateway, because the docs say it isn't supported. It accepted the setting. I reverted it and wrote down that an accepted setting isn't a supported one.
+
+Then I wrote the whole setup in Bicep. What-if showed no real drift, and I tore everything down the same evening, for about 20 cents."
+
+### Likely questions
+
+**Q: VNet peering or a VNet-to-VNet VPN?**
+Peering uses Microsoft's backbone with no gateway: lower latency, more bandwidth, no hourly cost, but it isn't transitive. A VPN sends traffic through gateways over an encrypted IPsec tunnel. It's limited by the gateway SKU (Basic is about 100 Mbps), and the gateways bill by the hour. You'd choose a VPN when the tunnel must be encrypted, or when one gateway already serves on-premises connections. For plain VNet-to-VNet traffic in Azure, peering is usually the better choice.
+
+**Q: What's special about the GatewaySubnet?**
+The name is fixed. A /27 or larger is recommended, and Microsoft says not to put an NSG on it. The gateway's instances take IP addresses from it: my routes showed `10.0.2.5` as the hub gateway's next hop.
+
+**Q: The connection says Connected but traffic fails. Where do you look?**
+- Effective routes on the source NIC: is the remote range there, with the gateway as next hop?
+- A UDR overriding it, NSGs on both sides, and the guest firewall.
+- The connection's metrics or byte counters, to see whether anything crosses the tunnel at all.
+
+In my incident the status was misleading for about three minutes, so I wouldn't trust it alone.
+
+**Q: The connection says NotConnected. What do you check?**
+- Both directions exist.
+- The shared keys match.
+- The IKE version and IPsec policy match.
+- The gateways are the same VPN type (route-based).
+- The address spaces don't overlap.
+
+Provisioning state won't help: everything said Succeeded during my key mismatch.
+
+**Q: Why did the branch's default NSG rule allow traffic from the hub?**
+The `VirtualNetwork` service tag covers the VNet's own range, peered VNets, and ranges reached through its gateway. `AllowVnetInBound` therefore admitted the hub. The API didn't expand the tag for me, so I'm inferring that from the working traffic.
+
+**Q: What is gateway transit, and why didn't you use it?**
+It lets peered spokes use the hub's gateway: allow gateway transit on the hub side of the peering, use remote gateways on the spoke side. Microsoft documents it as unsupported on the Basic SKU, and I was on Basic for cost. Azure still accepted the setting, which I recorded as a finding and reverted.
+
+**Q: How did you keep the shared key secret?**
+I typed the first key into the portal and never recorded it. In the incident I generated random keys in PowerShell memory, set them with the CLI, and compared them only by SHA-256 hash. In the Bicep file the key is a `@secure()` parameter. In production it would come from Key Vault.
+
+### Practice challenges (Lab 9)
+
+1. A spoke1 VM must reach the branch. What has to change?
+2. The tunnel shows Connected, but the branch can't reach spoke2. Why, even with gateway transit on?
+3. Your manager wants an alert when the VPN drops. What do you alert on, given what you saw?
+
+**Model answers.**
+1. A gateway SKU that supports transit (VpnGw1 or larger). Then allow gateway transit on the hub peering and use remote gateways on the spoke peering. The branch also needs a route back to the spoke's range: BGP, or a site-to-site connection whose local network gateway lists the spoke ranges.
+2. The branch doesn't know the spoke's address range. A VNet-to-VNet connection exchanges only each VNet's own address space, so the spoke ranges must be advertised (BGP) or added to a local network gateway. Also check the spoke's NSG: the VirtualNetwork tag only includes what is actually reachable.
+3. The connection's status and the gateway's tunnel metrics, such as tunnel bandwidth or bytes, with a short evaluation window. In my test the status lagged about three minutes, so expect that delay. A synthetic check, such as Connection Monitor between two VMs, catches it from the traffic side.
+
+### Honest limits (Lab 9)
+
+- One evening, Basic SKU, same region, Azure on both ends. No real on-premises device and no BGP.
+- Gateway transit was accepted but never tested with traffic.
+- Only one of the two connection resources counted bytes, and I didn't find out why.
+
 ## 5. Honest Limits to Mention If Asked
 
-- It's a lab: two spokes in Lab 1, one hub and one spoke with two VMs in Lab 2.
+- It's a lab: two spokes in Lab 1, one hub and one spoke with two VMs in Lab 2. Lab 9's VPN used the cheapest gateway SKU for about an hour and a half.
 - No appliance is deployed in the hub, so the UDRs show intent but weren't traffic-tested (Lab 3 confirmed the spoke VMs have no egress because of it). A route break/fix scenario is the next planned exercise.
 - Lab 2 was torn down on 2026-11-01. A fresh rebuild from `lab2/main.bicep` is expected to work but hasn't been tested.
 - The peering rename needed a manual delete, because incremental mode doesn't delete.
