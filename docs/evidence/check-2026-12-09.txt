@@ -1,0 +1,47 @@
+# Read-only check of the Lab 1 network on 12-09-2026, before the docs were restructured. Run with a scratch script
+# (not in this repository): az bicep build on every .bicep file, the spoke NSG rules in Azure, what-if of main.bicep
+# against rg-hubspoke-lab, and the peerings and resources. Nothing was deployed. Unedited output; GUIDs masked.
+# Result: every file builds with no warnings (the API versions fixed on 10-21-2026 have types), Allow-Intra-Subnet
+# (120) is ahead of Deny-VNet-Inbound (4000) in both spokes, and what-if is Modify 7 / NoChange 4, the same known
+# peering and service-endpoint noise as after Lab 9 on 11-08-2026.
+
+=== P1 read-only check, 12-09-2026 11:04:16 AM EST ===
+repo df8569d on main; az 2.90.0; bicep 0.49.2
+subscription: AZ104_PracticeSubscription
+
+--- 1. Bicep build of every file (warnings shown; output thrown away) ---
+  lab2\main.bicep              builds, no warnings
+  lab3\lb.bicep                builds, no warnings
+  lab5\dns.bicep               builds, no warnings
+  lab9\hub-gateway.bicep       builds, no warnings
+  lab9\vpn.bicep               builds, no warnings
+  main.bicep                   builds, no warnings
+  modules\spoke.bicep          builds, no warnings
+  modules\vm.bicep             builds, no warnings
+  vms.bicep                    builds, no warnings
+
+--- 2. Spoke NSG rules in Azure ---
+  nsg-spoke1-workload: 100 Allow-HTTPS-From-Hub, 110 Allow-Mgmt-From-Shared, 115 Allow-SSH-From-Bastion, 120 Allow-Intra-Subnet, 3900 Allow-AzureLB-Probe-443, 4000 Deny-VNet-Inbound
+    Allow-Intra-Subnet present: True; ahead of the deny: True
+  nsg-spoke2-workload: 100 Allow-HTTPS-From-Hub, 110 Allow-Mgmt-From-Shared, 115 Allow-SSH-From-Bastion, 120 Allow-Intra-Subnet, 3900 Allow-AzureLB-Probe-443, 4000 Deny-VNet-Inbound
+    Allow-Intra-Subnet present: True; ahead of the deny: True
+
+--- 3. What-if: main.bicep against rg-hubspoke-lab (read only) ---
+  status Succeeded; Modify 7, NoChange 4
+  NoChange: Microsoft.Network/networkSecurityGroups/nsg-spoke1-workload
+  NoChange: Microsoft.Network/networkSecurityGroups/nsg-spoke2-workload
+  NoChange: Microsoft.Network/routeTables/rt-spoke1-workload
+  NoChange: Microsoft.Network/routeTables/rt-spoke2-workload
+  Modify: Microsoft.Network/virtualNetworks/vnet-hub -> Array properties.virtualNetworkPeerings; NoEffect properties.virtualNetworkPeerings[0].type; NoEffect properties.virtualNetworkPeerings[1].type
+  Modify: Microsoft.Network/virtualNetworks/vnet-hub/virtualNetworkPeerings/peer-hub-to-spoke1 -> Delete properties.doNotVerifyRemoteGateways; Delete properties.peerCompleteVnets; Delete properties.peeringSyncLevel; Delete properties.remoteAddressSpace; Delete properties.remoteVirtualNetworkAddressSpace
+  Modify: Microsoft.Network/virtualNetworks/vnet-hub/virtualNetworkPeerings/peer-hub-to-spoke2 -> Delete properties.doNotVerifyRemoteGateways; Delete properties.peerCompleteVnets; Delete properties.peeringSyncLevel; Delete properties.remoteAddressSpace; Delete properties.remoteVirtualNetworkAddressSpace
+  Modify: Microsoft.Network/virtualNetworks/vnet-spoke1 -> Array properties.virtualNetworkPeerings; NoEffect properties.subnets[0].properties.serviceEndpoints[0].locations; NoEffect properties.virtualNetworkPeerings[0].type
+  Modify: Microsoft.Network/virtualNetworks/vnet-spoke1/virtualNetworkPeerings/peer-spoke1-to-hub -> Delete properties.doNotVerifyRemoteGateways; Delete properties.peerCompleteVnets; Delete properties.peeringSyncLevel; Delete properties.remoteAddressSpace; Delete properties.remoteVirtualNetworkAddressSpace
+  Modify: Microsoft.Network/virtualNetworks/vnet-spoke2 -> Array properties.virtualNetworkPeerings; NoEffect properties.subnets[0].properties.serviceEndpoints[0].locations; NoEffect properties.virtualNetworkPeerings[0].type
+  Modify: Microsoft.Network/virtualNetworks/vnet-spoke2/virtualNetworkPeerings/peer-spoke2-to-hub -> Delete properties.doNotVerifyRemoteGateways; Delete properties.peerCompleteVnets; Delete properties.peeringSyncLevel; Delete properties.remoteAddressSpace; Delete properties.remoteVirtualNetworkAddressSpace
+
+--- 4. Peerings and resources ---
+  vnet-hub peerings: peer-hub-to-spoke1 Connected/FullyInSync, peer-hub-to-spoke2 Connected/FullyInSync
+  7 resources: nsg-spoke1-workload (networkSecurityGroups), nsg-spoke2-workload (networkSecurityGroups), rt-spoke1-workload (routeTables), rt-spoke2-workload (routeTables), vnet-hub (virtualNetworks), vnet-spoke1 (virtualNetworks), vnet-spoke2 (virtualNetworks)
+
+DONE p1-check
