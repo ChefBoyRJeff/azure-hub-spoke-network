@@ -1,0 +1,63 @@
+Excerpt from the AZ-104 gap session scripts (12-11/12-2026, rg-az104-gaps). Sections copied unchanged; subscription IDs, the synced user and other IDs masked.
+
+=== AZ-104 gap session preflight (read only), 12-11-2026 09:33:18 AM EST ===
+--- 1. Account, tools and repos ---
+  subscription: AZ104_PracticeSubscription; state Enabled; signed in as a user
+  az 2.90.0; extensions: bastion 1.4.3, containerapp 1.3.0b6, dataprotection 1.14.0, log-analytics 1.0.0b3
+  Bicep CLI version 0.49.2 (b34271ac51)
+  PowerShell 7.6.11
+  azure-hub-spoke-network                baa91c7 on main; uncommitted files: 0
+  azure-monitoring-incident-response     f5a9620 on main; uncommitted files: 0
+  azure-bicep-cicd-pipeline              0850530 on main; uncommitted files: 0
+  azure-compute-hosting-lab              ad78312 on main; uncommitted files: 0
+  azure-backup-dr-lab                    bef3a20 on main; uncommitted files: 0
+  azure-storage-private-endpoints-lab    daafa33 on main; uncommitted files: 0
+  azure-access-troubleshooting-lab       44f1531 on main; uncommitted files: 0
+
+--- 2. Resource groups ---
+  NetworkWatcherRG                 eastus
+  rg-cicd-dev                      eastus
+  rg-cicd-prod                     eastus
+  rg-hubspoke-lab                  eastus
+  rg-lark-app                      eastus
+  rg-lark-data                     eastus
+  rg-lark-edge-backup              eastus
+  rg-lark-edge-integration         eastus
+  rg-lark-ops                      eastus
+  rg-monitoring-lab                eastus
+  hub-spoke region: eastus
+
+--- 3. Hub-spoke network ---
+  vnet-hub/snet-shared 10.0.1.0/26 defaultOutboundAccess=False nsg=- rt=- endpoints=-
+  vnet-hub/GatewaySubnet 10.0.2.0/27 defaultOutboundAccess=False nsg=- rt=- endpoints=-
+    peerings: peer-hub-to-spoke1[Connected], peer-hub-to-spoke2[Connected]
+  vnet-spoke1/snet-workload 10.1.1.0/25 defaultOutboundAccess=False nsg=nsg-spoke1-workload rt=rt-spoke1-workload endpoints=Microsoft.Storage
+    peerings: peer-spoke1-to-hub[Connected]
+  vnet-spoke2/snet-workload 10.2.1.0/25 defaultOutboundAccess=False nsg=nsg-spoke2-workload rt=rt-spoke2-workload endpoints=Microsoft.Storage
+    peerings: peer-spoke2-to-hub[Connected]
+  nsg-spoke1-workload 100 Allow-HTTPS-From-Hub Allow Tcp src=10.0.0.0/16 ports=443
+  nsg-spoke1-workload 110 Allow-Mgmt-From-Shared Allow Tcp src=10.0.1.0/26 ports=22,3389
+  nsg-spoke1-workload 115 Allow-SSH-From-Bastion Allow Tcp src=10.0.3.0/26 ports=22
+  nsg-spoke1-workload 120 Allow-Intra-Subnet Allow * src=10.1.1.0/25 ports=*
+  nsg-spoke1-workload 3900 Allow-AzureLB-Probe-443 Allow Tcp src=AzureLoadBalancer ports=443
+  nsg-spoke1-workload 4000 Deny-VNet-Inbound Deny * src=VirtualNetwork ports=*
+  application security groups in the subscription: 0
+
+--- 5. Resource providers ---
+  Microsoft.Network              Registered
+  Microsoft.Compute              Registered
+  Microsoft.Storage              Registered
+  Microsoft.Web                  Registered
+  Microsoft.Insights             Registered
+  Microsoft.AlertsManagement     Registered
+  Microsoft.OperationalInsights  Registered
+  Microsoft.RecoveryServices     Registered
+  Microsoft.DataProtection       Registered
+  Microsoft.Advisor              Registered
+
+--- 6. Capacity ---
+  Standard_B1s in eastus: zones 3,1,2; restrictions Zone:NotAvailableForSubscription zones=2
+  quota cores: 0 used of 10
+  quota virtualMachines: 0 used of 25000
+  quota standardBSFamily: 0 used of 10
+  App Service B1 Linux offered in: West US 3, West US, East US 2, North Central US, South Central US, Central US, East US, West Central US, West US 2

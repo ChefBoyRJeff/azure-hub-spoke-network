@@ -79,6 +79,11 @@ For the incident I changed the shared key on one side. Both connections still sa
 
 Details: [docs/labs/vpn.md](docs/labs/vpn.md).
 
+## Application security groups (AZ-104 gap session)
+A separate test VNet with a web VM in `asg-web` and a client VM in `asg-clients`, and NSG rules written against the groups instead of addresses. Taking the client out of its group, with no IP or rule change, closed port 8080 (curl timed out), and putting it back opened it again. Two things I hadn't expected: effective security rules show an ASG as its resource ID, not the IPs behind it, and an allow rule whose source ASG is empty drops out of the effective rules entirely.
+
+Details: [docs/labs/application-security-groups.md](docs/labs/application-security-groups.md).
+
 ## Cost
 A budget and a policy that blocks expensive resource types were in place before the first deployment, and the policy was tested. Lab 1 is free while idle. The labs with VMs or gateways were built, tested and torn down in one sitting, with VMs deallocated between tests. Estimates per lab are on each lab page; the subscription's budget showed $0.76 of $10 after Lab 3 and $3.05 after Lab 9 for the month so far.
 
@@ -92,6 +97,7 @@ A budget and a policy that blocks expensive resource types were in place before 
 | `lab3/lb.bicep` | The portal-built load balancer as code (what-if only) |
 | `lab5/dns.bicep` | Private and public zones, links and records (what-if: 9 of 9 NoChange) |
 | `lab9/` | Branch VNet, gateways and connections (`vpn.bicep`, `hub-gateway.bicep`) |
+| `az104-gaps/core.bicep` | AZ-104 gap session: the ASG test network plus the VMs and storage the other repos' gap pages used (deployed 12-11-2026, torn down 12-12-2026) |
 | `docs/labs/` | One page per lab: design, results, incidents, evidence, teardown, limitations |
 | `docs/runbooks/` | Deploying, checking and tearing down the network |
 | `docs/evidence/` | Unedited command output from every lab, with IDs masked |
