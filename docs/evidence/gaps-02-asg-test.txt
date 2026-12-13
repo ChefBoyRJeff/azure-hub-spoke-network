@@ -1,0 +1,24 @@
+Excerpt from the AZ-104 gap session scripts (12-11/12-2026, rg-az104-gaps). Sections copied unchanged; subscription IDs, the synced user and other IDs masked.
+
+=== AZ-104 gap session tests, 12-11-2026 11:37:12 AM EST ===
+--- A. Application security groups (11:37:12 AM) ---
+  vm-web: listening on 8080
+    effective Allow-8080-Clients-To-Web on nic-vm-web: Allow port 8080-8080; source expands to ; destination expands to 
+    effective Deny-8080-Others-To-Web on nic-vm-web: Deny port 8080-8080; source expands to ; destination expands to 
+  A1 vm-client in asg-clients -> vm-web:8080 (expect http=200): http=200 exit=0
+  A2 remove vm-client from asg-clients (no IP or rule change)
+  section failed: az network nic ip-config failed: ERROR: index 0 doesn't exist on applicationSecurityGroups
+
+=== AZ-104 gap session tests, rerun of failed parts, 12-11-2026 12:56:03 PM EST ===
+--- A. Application security groups, steps A2 and A3 (12:56:03 PM) ---
+  web server on vm-web: listening on 8080
+    effective Allow-8080-Clients-To-Web on nic-vm-web: access=Allow; destinationAddressPrefix=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-web; destinationAddressPrefixes=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-web; destinationPortRange=8080-8080; destinationPortRanges=8080-8080; sourceAddressPrefix=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-clients; sourceAddressPrefixes=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-clients; sourcePortRange=0-65535; sourcePortRanges=0-65535
+  A1 again, vm-client in asg-clients (expect http=200): http=200 exit=0
+  A2 remove vm-client from asg-clients (no IP or rule change)
+    nic-vm-client ASGs now: none; IP 10.60.0.5; provisioning Succeeded
+    Allow-8080-Clients-To-Web not found in effective rules
+    vm-client -> vm-web:8080 (expect http=000, curl exit 28 = timeout): http=000 exit=28
+  A3 add vm-client back to asg-clients
+    nic-vm-client ASGs now: asg-clients; IP 10.60.0.5; provisioning Succeeded
+    effective Allow-8080-Clients-To-Web on nic-vm-web: access=Allow; destinationAddressPrefix=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-web; destinationAddressPrefixes=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-web; destinationPortRange=8080-8080; destinationPortRanges=8080-8080; sourceAddressPrefix=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-clients; sourceAddressPrefixes=/subscriptions/<guid>/resourceGroups/rg-az104-gaps/providers/Microsoft.Network/applicationSecurityGroups/asg-clients; sourcePortRange=0-65535; sourcePortRanges=0-65535
+    vm-client -> vm-web:8080 (expect http=200): http=200 exit=0

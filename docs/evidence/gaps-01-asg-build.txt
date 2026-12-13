@@ -1,0 +1,44 @@
+Excerpt from the AZ-104 gap session scripts (12-11/12-2026, rg-az104-gaps). Sections copied unchanged; subscription IDs, the synced user and other IDs masked.
+
+=== AZ-104 gap session build, 12-11-2026 10:29:18 AM EST ===
+--- 0. Preflight (read only) (10:29:18 AM) ---
+  subscription: AZ104_PracticeSubscription
+  core.bicep             sha256 30a75147a268
+  monitor.bicep          sha256 909a52997441
+  backup.bicep           sha256 2e23959b7cb5
+  webapp.bicep           sha256 8a65f8615049
+  arm\nsg-original.json  sha256 38f3bfe7be81
+  arm\nsg-modified.json  sha256 a529c88abb9d
+  workspace law-monitoring-lab found (cap 0.1 GB/day); action group ag-lab-ops found (enabled True)
+  rg-az104-gaps exists already: false
+  rg-az104-gaps-moved exists already: false
+
+--- 1. Resource groups (10:29:25 AM) ---
+  rg-az104-gaps eastus Succeeded
+  rg-az104-gaps-moved eastus Succeeded
+
+--- 2. Network, ASGs, VMs and storage (core.bicep) (10:29:31 AM) ---
+  what-if: status Succeeded; Create 18
+    Create: Microsoft.Compute/virtualMachines/vm-client
+    Create: Microsoft.Compute/virtualMachines/vm-ops
+    Create: Microsoft.Compute/virtualMachines/vm-web
+    Create: Microsoft.Network/applicationSecurityGroups/asg-clients
+    Create: Microsoft.Network/applicationSecurityGroups/asg-web
+    Create: Microsoft.Network/networkInterfaces/nic-vm-client
+    Create: Microsoft.Network/networkInterfaces/nic-vm-ops
+    Create: Microsoft.Network/networkInterfaces/nic-vm-web
+    Create: Microsoft.Network/networkSecurityGroups/nsg-gaps-app
+    Create: Microsoft.Network/networkSecurityGroups/nsg-gaps-ops
+    Create: Microsoft.Network/publicIPAddresses/pip-vm-ops
+    Create: Microsoft.Network/virtualNetworks/vnet-gaps-app
+    Create: Microsoft.Network/virtualNetworks/vnet-gaps-ops
+    Create: Microsoft.Storage/storageAccounts/stgapsoccckothgymqw
+    Create: Microsoft.Storage/storageAccounts/stgapsoccckothgymqw/blobServices/default
+    Create: Microsoft.Storage/storageAccounts/stgapsoccckothgymqw/blobServices/default/containers/webapp-backups
+    Create: Microsoft.Storage/storageAccounts/stgapsoccckothgymqw/fileServices/default
+    Create: Microsoft.Storage/storageAccounts/stgapsoccckothgymqw/fileServices/default/shares/share-gaps
+  deploy gaps-core: Succeeded in 67 s
+  vm-web Standard_B1s zone 1 VM running; 10.60.0.4; ASG asg-web; public IP no
+  vm-client Standard_B1s zone 1 VM running; 10.60.0.5; ASG asg-clients; public IP no
+  vm-ops Standard_B1s zone 1 VM running; 10.61.0.4; ASG -; public IP yes
+  storage account: stgapsoccckothgymqw
